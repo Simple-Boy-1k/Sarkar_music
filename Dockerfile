@@ -18,4 +18,6 @@ WORKDIR /app/
 RUN python -m pip install --no-cache-dir --upgrade pip
 RUN pip install --no-cache-dir -r requirements.txt
 
+RUN python3 -c 'import pytgcalls, pathlib; p = pathlib.Path(pytgcalls.__file__).parent / "mtproto" / "pyrogram_client.py"; txt = p.read_text(); p.write_text(txt.replace("chat_id = self.chat_id(data2[update.chat_id])", "chat_id = self.chat_id(data2[update.chat_id]) if hasattr(update, \"chat_id\") else 0"))'
+
 CMD ["bash", "start"]
