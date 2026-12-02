@@ -57,6 +57,21 @@
             "value": "",
             "required": true
         },
+        "UPSTREAM_REPO": {
+            "description": "Your GitHub repository URL for bot updates.",
+            "value": "https://github.com/Simple-Boy-1k/Sarkar_music",
+            "required": true
+        },
+        "START_IMG_URL": {
+            "description": "Direct image URL for /start command message.",
+            "value": "",
+            "required": false
+        },
+        "HELP_IMG_URL": {
+            "description": "Direct image URL for /help command message.",
+            "value": "",
+            "required": false
+        },
         "SHRUTI_API_URL": {
             "description": "Shruti API URL for YouTube streaming.",
             "value": "https://api.shrutibots.in",

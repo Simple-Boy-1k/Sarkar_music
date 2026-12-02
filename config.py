@@ -144,3 +144,4 @@ if SUPPORT_GROUP:
 
 SHRUTI_API_URL = getenv("SHRUTI_API_URL", "https://api.shrutibots.in")
 SHRUTI_API_KEY = getenv("SHRUTI_API_KEY", None)
+HELP_IMG_URL = getenv("HELP_IMG_URL", None)
