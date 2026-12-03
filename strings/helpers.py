@@ -1,6 +1,6 @@
 # -----------------------------------------------
 # 🔸 Sarkar_music Project
-# 🔹 Developed & Maintained by: Rohan (https://github.com/Simple-Boy-1k)
+# 🔹 Developed & Maintained by: Sarkar (https://github.com/Simple-Boy-1k)
 # 📅 Copyright © 2026 – All Rights Reserved
 #
 # 📖 License:
@@ -9,7 +9,7 @@
 # Commercial use, redistribution, or removal of this notice is strictly prohibited
 # without prior written permission from the author.
 #
-# ❤️ Made with dedication and love by Rohan | Simple-Boy-1k
+# ❤️ Made with dedication and love by Sarkar | Simple-Boy-1k
 # -----------------------------------------------
 
 HELP_1 = """◈ <u><b>ᴀᴅᴍɪɴ ᴄᴏᴍᴍᴀɴᴅs :</b></u>
