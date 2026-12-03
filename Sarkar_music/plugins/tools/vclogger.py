@@ -249,19 +249,46 @@ async def vclog_toggle_cb(client, CallbackQuery: CallbackQuery):
         pass
 
 
-_ACTIVE_VC_CHATS = set()
+_KNOWN_PARTICIPANTS = {}
+_KNOWN_CHATS = {}
 _CALL_TO_CHAT = {}
-_VC_SEEN_USERS = {}
 _RECENT_VC_EVENTS = {}
+_TRACKED_ASSISTANTS = []
+_VC_POLLER_STARTED = False
+
+
+def _detect_btn_emoji_attr():
+    import inspect
+    from pyrogram.types import InlineKeyboardButton
+    params = inspect.signature(InlineKeyboardButton.__init__).parameters
+    if "icon_custom_emoji_id" in params:
+        return "icon_custom_emoji_id", True
+    if "custom_emoji_id" in params:
+        return "custom_emoji_id", False
+    return None, True
+
+
+def _apply_btn_emoji(kw, emoji_id):
+    attr, as_str = _detect_btn_emoji_attr()
+    if attr and emoji_id:
+        kw[attr] = str(emoji_id) if as_str else int(emoji_id)
+    return kw
 
 
 def _make_add_btn():
-    import inspect
     from pyrogram.types import InlineKeyboardButton
     url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
     kw = {"text": "ᴀᴅᴅ ᴍᴇ", "url": url, "style": ButtonStyle.PRIMARY}
-    if "icon_custom_emoji_id" in inspect.signature(InlineKeyboardButton.__init__).parameters:
-        kw["icon_custom_emoji_id"] = "5116296632203216188"
+    _apply_btn_emoji(kw, "5116296632203216188")
+    return InlineKeyboardButton(**kw)
+
+
+def _make_join_vc_btn(chat_id, style=ButtonStyle.SUCCESS):
+    from pyrogram.types import InlineKeyboardButton
+    clean_id = str(chat_id).replace("-100", "").lstrip("-")
+    vc_link = f"https://t.me/c/{clean_id}/1?videochat"
+    kw = {"text": "ᴊᴏɪɴ ᴠᴄ", "url": vc_link, "style": style}
+    _apply_btn_emoji(kw, "5134202243486057363")
     return InlineKeyboardButton(**kw)
 
 
@@ -270,9 +297,44 @@ def _admin_add_markup():
     return InlineKeyboardMarkup([[_make_add_btn()]])
 
 
+def _norm_chat_id(raw_val):
+    if raw_val is None:
+        return None
+    s = str(raw_val).strip()
+    if s.startswith("-100") and s[4:].isdigit():
+        return int(s)
+    if s.startswith("-") and s[1:].isdigit():
+        return int(s)
+    if s.isdigit():
+        return int(f"-100{s}")
+    return None
+
+
+def _extract_vc_chat_id(update, chats):
+    if getattr(update, "chat_id", None):
+        cid = _norm_chat_id(update.chat_id)
+        if cid:
+            return cid
+    peer = getattr(update, "peer", None)
+    if peer:
+        if getattr(peer, "channel_id", None):
+            cid = _norm_chat_id(peer.channel_id)
+            if cid:
+                return cid
+        if getattr(peer, "chat_id", None):
+            return -abs(int(peer.chat_id))
+    for k, chat_obj in (chats or {}).items():
+        cid = _norm_chat_id(getattr(chat_obj, "id", None) or k)
+        if cid:
+            return cid
+    call_id = getattr(getattr(update, "call", None), "id", None)
+    if call_id and int(call_id) in _CALL_TO_CHAT:
+        return _CALL_TO_CHAT[int(call_id)]
+    return None
+
+
 @app.on_message(filters.video_chat_started & filters.group)
 async def vc_started_handler(client, message: Message):
-    _ACTIVE_VC_CHATS.add(message.chat.id)
     if not await is_vclog_enabled(message.chat.id):
         return
     by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
@@ -287,8 +349,7 @@ async def vc_started_handler(client, message: Message):
 
 @app.on_message(filters.video_chat_ended & filters.group)
 async def vc_ended_handler(client, message: Message):
-    _ACTIVE_VC_CHATS.discard(message.chat.id)
-    _VC_SEEN_USERS.pop(message.chat.id, None)
+    _KNOWN_PARTICIPANTS.pop(message.chat.id, None)
     if not await is_vclog_enabled(message.chat.id):
         return
     by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
@@ -308,7 +369,6 @@ async def vc_ended_handler(client, message: Message):
 @app.on_message(filters.video_chat_members_invited & filters.group)
 async def vc_invited_handler(client, message: Message):
     from pyrogram.types import InlineKeyboardMarkup
-    _ACTIVE_VC_CHATS.add(message.chat.id)
     if not await is_vclog_enabled(message.chat.id):
         return
     if not message.video_chat_members_invited:
@@ -319,12 +379,7 @@ async def vc_invited_handler(client, message: Message):
     inviter = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     invited = ", ".join(u.mention for u in users[:5])
     try:
-        add_btn = _make_add_btn()
-        vc_markup = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
-        if vc_markup and getattr(vc_markup, "inline_keyboard", None):
-            markup = InlineKeyboardMarkup([vc_markup.inline_keyboard[0] + [add_btn]])
-        else:
-            markup = InlineKeyboardMarkup([[add_btn]])
+        markup = InlineKeyboardMarkup([[_make_join_vc_btn(message.chat.id, ButtonStyle.SUCCESS), _make_add_btn()]])
         await message.reply_text(
             f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🎧</emoji> <b>{inviter}</b> ɪɴᴠɪᴛᴇᴅ <b>{invited}</b> ᴛᴏ ᴠᴄ.</blockquote>",
             reply_markup=markup,
@@ -333,168 +388,244 @@ async def vc_invited_handler(client, message: Message):
         pass
 
 
-async def _send_vc_member_alert(chat_id, uid, action, user_obj=None):
+async def _dispatch_vc_alert(assistant, chat_id, user_id, event_type, users_cache=None):
     import html
     import time
+    from pyrogram.types import InlineKeyboardMarkup
+    import config
+
+    chat_id = int(chat_id)
+    user_id = int(user_id)
+    logger_id = getattr(config, "LOGGER_ID", None)
+    if logger_id and chat_id == int(logger_id):
+        return
     if not await is_vclog_enabled(chat_id):
         return
     bot_id = getattr(app, "id", None)
-    if bot_id and uid == bot_id:
+    if bot_id and user_id == int(bot_id):
         return
-    now = time.time()
-    ev_key = (chat_id, uid, action)
-    if now - _RECENT_VC_EVENTS.get(ev_key, 0) < 5:
-        return
-    _RECENT_VC_EVENTS[ev_key] = now
 
-    first = getattr(user_obj, "first_name", "") or ""
-    last = getattr(user_obj, "last_name", "") or ""
-    uname = getattr(user_obj, "username", None)
-    if not first:
+    now = time.monotonic()
+    key = (event_type, chat_id, user_id)
+    if now - _RECENT_VC_EVENTS.get(key, 0.0) < 3.0:
+        return
+    _RECENT_VC_EVENTS[key] = now
+
+    user_name = None
+    username = None
+    if users_cache and user_id in users_cache:
+        u = users_cache[user_id]
+        first = getattr(u, "first_name", "") or ""
+        last = getattr(u, "last_name", "") or ""
+        user_name = f"{first} {last}".strip() or None
+        username = getattr(u, "username", None)
+
+    if not user_name or username is None:
+        for client_obj in (assistant, app):
+            try:
+                tg_u = await client_obj.get_users(user_id)
+                if not user_name:
+                    first = getattr(tg_u, "first_name", "") or ""
+                    last = getattr(tg_u, "last_name", "") or ""
+                    user_name = f"{first} {last}".strip() or None
+                if username is None:
+                    username = getattr(tg_u, "username", None)
+                if user_name:
+                    break
+            except Exception:
+                continue
+
+    user_name = user_name or f"User {user_id}"
+    group_title = _KNOWN_CHATS.get(chat_id)
+    if not group_title:
         try:
-            usr = await app.get_users(uid)
-            first = getattr(usr, "first_name", "") or ""
-            last = getattr(usr, "last_name", "") or ""
-            uname = getattr(usr, "username", None)
+            chat_obj = await app.get_chat(chat_id)
+            group_title = getattr(chat_obj, "title", None) or "Group"
+            _KNOWN_CHATS[chat_id] = group_title
         except Exception:
-            pass
+            group_title = "Group"
 
-    full_name = f"{first} {last}".strip() or "User"
-    uname_txt = f"@{uname}" if uname else "None"
-    mention = f"<a href=\"tg://user?id={uid}\">{html.escape(full_name)}</a>"
+    safe_name = html.escape(user_name)
+    safe_group = html.escape(group_title)
+    mention = f"<a href=\"tg://user?id={user_id}\">{safe_name}</a>"
+    uname_txt = f"@{html.escape(username)}" if username else "None"
 
-    if action == "join":
-        btn = await _join_vc_markup(chat_id, ButtonStyle.SUCCESS)
+    if event_type == "join":
+        markup = InlineKeyboardMarkup([[_make_join_vc_btn(chat_id, ButtonStyle.SUCCESS)]])
         txt = (
-            f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🎧</emoji> <b>ᴊᴏɪɴᴇᴅ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ</b>\n\n"
+            f"<blockquote><emoji id=\"5134202243486057363\">🎧</emoji> <b>ᴜsᴇʀ ᴊᴏɪɴᴇᴅ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ</b>\n\n"
             f"<b>• ɴᴀᴍᴇ :</b> {mention}\n"
-            f"<b>• ɪᴅ :</b> <code>{uid}</code>\n"
-            f"<b>• ᴜsᴇʀɴᴀᴍᴇ :</b> {uname_txt}</blockquote>"
+            f"<b>• ɪᴅ :</b> <code>{user_id}</code>\n"
+            f"<b>• ᴜsᴇʀɴᴀᴍᴇ :</b> {uname_txt}\n"
+            f"<b>• ɢʀᴏᴜᴘ :</b> {safe_group}</blockquote>"
         )
     else:
-        btn = await _join_vc_markup(chat_id, ButtonStyle.PRIMARY)
+        markup = InlineKeyboardMarkup([[_make_join_vc_btn(chat_id, ButtonStyle.PRIMARY)]])
         txt = (
-            f"<blockquote><emoji id=\"{_LEAVE_EMOJI_ID}\">🌙</emoji> <b>ʟᴇꜰᴛ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ</b>\n\n"
+            f"<blockquote><emoji id=\"5929509352095354418\">🌙</emoji> <b>ᴜsᴇʀ ʟᴇꜰᴛ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ</b>\n\n"
             f"<b>• ɴᴀᴍᴇ :</b> {mention}\n"
-            f"<b>• ɪᴅ :</b> <code>{uid}</code>\n"
-            f"<b>• ᴜsᴇʀɴᴀᴍᴇ :</b> {uname_txt}</blockquote>"
+            f"<b>• ɪᴅ :</b> <code>{user_id}</code>\n"
+            f"<b>• ᴜsᴇʀɴᴀᴍᴇ :</b> {uname_txt}\n"
+            f"<b>• ɢʀᴏᴜᴘ :</b> {safe_group}</blockquote>"
         )
 
     try:
-        sent = await app.send_message(chat_id, txt, reply_markup=btn)
+        sent = await app.send_message(chat_id, txt, reply_markup=markup, disable_web_page_preview=True)
         asyncio.create_task(_auto_delete(sent, 20))
     except Exception:
         pass
 
 
-async def _ub_vc_raw_handler(client, update, users, chats):
+async def _fetch_vc_participants(assistant, input_call):
     from pyrogram import raw
+    ids = set()
+    offset = ""
+    while True:
+        res = await assistant.invoke(raw.functions.phone.GetGroupParticipants(call=input_call, ids=[], sources=[], offset=offset, limit=100))
+        batch = getattr(res, "participants", []) or []
+        if not batch:
+            break
+        for p in batch:
+            uid = getattr(getattr(p, "peer", None), "user_id", None)
+            if uid:
+                ids.add(int(uid))
+        next_offset = getattr(res, "next_offset", None)
+        if not next_offset or next_offset == offset or len(batch) < 100:
+            break
+        offset = next_offset
+    return ids
+
+
+async def _sync_chat_vc(assistant, chat_id, group_title=None):
+    from pyrogram import raw
+    import config
+    chat_id = int(chat_id)
+    logger_id = getattr(config, "LOGGER_ID", None)
+    if logger_id and chat_id == int(logger_id):
+        return
+    if group_title:
+        _KNOWN_CHATS[chat_id] = group_title
+    try:
+        peer = await assistant.resolve_peer(chat_id)
+        if not isinstance(peer, raw.types.InputPeerChannel):
+            return
+        full_chat = await assistant.invoke(raw.functions.channels.GetFullChannel(channel=peer))
+        call = getattr(full_chat.full_chat, "call", None)
+        if not call:
+            prev_ids = _KNOWN_PARTICIPANTS.pop(chat_id, None)
+            if prev_ids:
+                for uid in prev_ids:
+                    await _dispatch_vc_alert(assistant, chat_id, uid, "left")
+            return
+        _CALL_TO_CHAT[int(call.id)] = chat_id
+        input_call = raw.types.InputGroupCall(id=call.id, access_hash=call.access_hash)
+        current_ids = await _fetch_vc_participants(assistant, input_call)
+        prev_ids = _KNOWN_PARTICIPANTS.get(chat_id)
+        if prev_ids is None:
+            _KNOWN_PARTICIPANTS[chat_id] = current_ids
+            return
+        joined_ids = current_ids - prev_ids
+        left_ids = prev_ids - current_ids
+        _KNOWN_PARTICIPANTS[chat_id] = current_ids
+        for uid in joined_ids:
+            await _dispatch_vc_alert(assistant, chat_id, uid, "join")
+        for uid in left_ids:
+            await _dispatch_vc_alert(assistant, chat_id, uid, "left")
+    except Exception:
+        pass
+
+
+async def _on_ub_raw_vc_update(client, update, users, chats):
+    from pyrogram import raw
+    for _, chat_obj in (chats or {}).items():
+        cid = _norm_chat_id(getattr(chat_obj, "id", None))
+        title = getattr(chat_obj, "title", None)
+        if cid and title:
+            _KNOWN_CHATS[cid] = title
+
     if isinstance(update, raw.types.UpdateGroupCall):
-        cid = getattr(update, "chat_id", None)
+        cid = _extract_vc_chat_id(update, chats)
         call_id = getattr(getattr(update, "call", None), "id", None)
         if cid and call_id:
-            if cid in (chats or {}) and isinstance(chats[cid], raw.types.Chat):
-                _CALL_TO_CHAT[call_id] = -int(cid)
-            else:
-                _CALL_TO_CHAT[call_id] = int(f"-100{cid}")
-            _ACTIVE_VC_CHATS.add(_CALL_TO_CHAT[call_id])
+            _CALL_TO_CHAT[int(call_id)] = cid
+        if cid:
+            asyncio.create_task(_sync_chat_vc(client, cid))
         return
 
     if not isinstance(update, raw.types.UpdateGroupCallParticipants):
         return
 
+    cid = _extract_vc_chat_id(update, chats)
     call_id = getattr(getattr(update, "call", None), "id", None)
-    chat_id = None
-    for cid, chat_obj in (chats or {}).items():
-        if isinstance(chat_obj, raw.types.Channel):
-            chat_id = int(f"-100{cid}")
-            break
-        if isinstance(chat_obj, raw.types.Chat):
-            chat_id = -int(cid)
-            break
-
-    if chat_id and call_id:
-        _CALL_TO_CHAT[call_id] = chat_id
-    elif call_id:
-        chat_id = _CALL_TO_CHAT.get(call_id)
-
-    if not chat_id:
+    if not cid and call_id:
+        cid = _CALL_TO_CHAT.get(int(call_id))
+    if not cid:
         return
+    if call_id:
+        _CALL_TO_CHAT[int(call_id)] = cid
 
-    _ACTIVE_VC_CHATS.add(chat_id)
+    active_set = _KNOWN_PARTICIPANTS.setdefault(cid, set())
     ub_id = getattr(getattr(client, "me", None), "id", None)
-    seen = _VC_SEEN_USERS.setdefault(chat_id, set())
     for p in getattr(update, "participants", []) or []:
-        peer = getattr(p, "peer", None)
-        if not isinstance(peer, raw.types.PeerUser):
+        uid = getattr(getattr(p, "peer", None), "user_id", None)
+        if not uid:
             continue
-        uid = peer.user_id
-        if ub_id and uid == ub_id:
+        uid = int(uid)
+        if ub_id and uid == int(ub_id):
             continue
-        u_obj = (users or {}).get(uid)
-        if getattr(p, "just_joined", False):
-            seen.add(uid)
-            asyncio.create_task(_send_vc_member_alert(chat_id, uid, "join", u_obj))
-        elif getattr(p, "left", False):
-            seen.discard(uid)
-            asyncio.create_task(_send_vc_member_alert(chat_id, uid, "left", u_obj))
+        if bool(getattr(p, "left", False)):
+            if uid in active_set:
+                active_set.discard(uid)
+                asyncio.create_task(_dispatch_vc_alert(client, cid, uid, "left", users))
+        else:
+            if uid not in active_set:
+                active_set.add(uid)
+                asyncio.create_task(_dispatch_vc_alert(client, cid, uid, "join", users))
 
 
-async def _start_vc_tracking():
-    from pyrogram import raw
-    from pyrogram.handlers import RawUpdateHandler; from Sarkar_music.utils.database import get_assistant
+async def _vc_poller_loop():
+    global _VC_POLLER_STARTED
+    try:
+        while True:
+            await asyncio.sleep(2.5)
+            seen_chats = set()
+            for assistant in list(_TRACKED_ASSISTANTS):
+                try:
+                    async for dialog in assistant.get_dialogs():
+                        chat = getattr(dialog, "chat", None)
+                        if not chat:
+                            continue
+                        cid = int(chat.id)
+                        if cid in seen_chats:
+                            continue
+                        ctype = str(getattr(chat, "type", "")).lower()
+                        if "supergroup" in ctype or "channel" in ctype:
+                            seen_chats.add(cid)
+                            title = getattr(chat, "title", None) or "Group"
+                            await _sync_chat_vc(assistant, cid, title)
+                            await asyncio.sleep(0.08)
+                except Exception:
+                    pass
+    finally:
+        _VC_POLLER_STARTED = False
+
+
+async def _init_vc_notifier():
+    global _VC_POLLER_STARTED
+    from pyrogram.handlers import RawUpdateHandler
     await asyncio.sleep(5)
     try:
         from Sarkar_music import userbot
         for attr in ("one", "two", "three", "four", "five"):
             ub = getattr(userbot, attr, None)
-            if ub is not None:
-                ub.add_handler(RawUpdateHandler(_ub_vc_raw_handler), group=-99)
+            if ub is not None and ub not in _TRACKED_ASSISTANTS:
+                _TRACKED_ASSISTANTS.append(ub)
+                ub.add_handler(RawUpdateHandler(_on_ub_raw_vc_update), group=-99)
     except Exception:
         pass
-
-    while not await asyncio.sleep(2):
-        try:
-            monitored = set(await get_active_chats()) | set(_ACTIVE_VC_CHATS)
-            for chat_id in list(monitored):
-                try:
-                    ub = await get_assistant(chat_id)
-                    if not ub:
-                        continue
-                    peer = await ub.resolve_peer(chat_id)
-                    if not isinstance(peer, raw.types.InputPeerChannel):
-                        continue
-                    full = await ub.invoke(raw.functions.channels.GetFullChannel(channel=peer))
-                    call = getattr(getattr(full, "full_chat", None), "call", None)
-                    if not call:
-                        _ACTIVE_VC_CHATS.discard(chat_id)
-                        _VC_SEEN_USERS.pop(chat_id, None)
-                        continue
-                    _CALL_TO_CHAT[call.id] = chat_id
-                    res = await ub.invoke(raw.functions.phone.GetGroupParticipants(call=call, ids=[], sources=[], offset="", limit=100))
-                    users_map = {u.id: u for u in (getattr(res, "users", []) or [])}
-                    ub_id = getattr(getattr(ub, "me", None), "id", None)
-                    bot_id = getattr(app, "id", None)
-                    curr = set()
-                    for p in getattr(res, "participants", []) or []:
-                        pr = getattr(p, "peer", None)
-                        if isinstance(pr, raw.types.PeerUser):
-                            uid = pr.user_id
-                            if uid not in (ub_id, bot_id):
-                                curr.add(uid)
-                    if chat_id not in _VC_SEEN_USERS:
-                        _VC_SEEN_USERS[chat_id] = curr
-                        continue
-                    prev = _VC_SEEN_USERS[chat_id]
-                    for uid in curr - prev:
-                        asyncio.create_task(_send_vc_member_alert(chat_id, uid, "join", users_map.get(uid)))
-                    for uid in prev - curr:
-                        asyncio.create_task(_send_vc_member_alert(chat_id, uid, "left", users_map.get(uid)))
-                    _VC_SEEN_USERS[chat_id] = curr
-                except Exception:
-                    continue
-        except Exception:
-            continue
+    if not _VC_POLLER_STARTED and _TRACKED_ASSISTANTS:
+        _VC_POLLER_STARTED = True
+        asyncio.create_task(_vc_poller_loop())
 
 
-asyncio.create_task(_start_vc_tracking())
+asyncio.create_task(_init_vc_notifier())
