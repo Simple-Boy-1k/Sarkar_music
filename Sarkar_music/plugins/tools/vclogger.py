@@ -249,39 +249,47 @@ async def vclog_toggle_cb(client, CallbackQuery: CallbackQuery):
         pass
 
 
+def _admin_add_markup():
+    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
+    return InlineKeyboardMarkup([[InlineKeyboardButton(text="➕ ᴀᴅᴅ ᴍᴇ", url=url, style=ButtonStyle.PRIMARY)]])
+
+
 @app.on_message(filters.video_chat_started & filters.group)
 async def vc_started_handler(client, message: Message):
     if not await is_vclog_enabled(message.chat.id):
         return
+    by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     try:
-        join_btn = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
-        msg = await message.reply_text(
-            f'<blockquote><emoji id="{_VC_EMOJI_ID}">🎧</emoji> '
-            "<b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ sᴛᴀʀᴛᴇᴅ</b></blockquote>",
-            reply_markup=join_btn,
+        await message.reply_text(
+            f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🔥</emoji> <b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ sᴛᴀʀᴛᴇᴅ</b>\n\n<b>• ʙʏ :</b> {by}</blockquote>",
+            reply_markup=_admin_add_markup(),
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
 
 @app.on_message(filters.video_chat_ended & filters.group)
 async def vc_ended_handler(client, message: Message):
-    _VC_MEMBERS.pop(message.chat.id, None)
     if not await is_vclog_enabled(message.chat.id):
         return
+    by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
+    dur = getattr(message.video_chat_ended, "duration", 0) or 0
+    m, s = divmod(int(dur), 60)
+    h, m = divmod(m, 60)
+    dur_txt = f"{h}h {m}m {s}s" if h else (f"{m}m {s}s" if m else f"{s}s")
     try:
-        msg = await message.reply_text(
-            f'<blockquote><emoji id="{_LEAVE_EMOJI_ID}">🌙</emoji> '
-            "<b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ᴇɴᴅᴇᴅ</b></blockquote>"
+        await message.reply_text(
+            f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🎺</emoji> <b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ᴇɴᴅᴇᴅ</b>\n\n<b>• ʙʏ :</b> {by}\n<b>• ᴅᴜʀᴀᴛɪᴏɴ :</b> <code>{dur_txt}</code></blockquote>",
+            reply_markup=_admin_add_markup(),
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
 
 @app.on_message(filters.video_chat_members_invited & filters.group)
 async def vc_invited_handler(client, message: Message):
+    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     if not await is_vclog_enabled(message.chat.id):
         return
     if not message.video_chat_members_invited:
@@ -292,13 +300,17 @@ async def vc_invited_handler(client, message: Message):
     inviter = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     invited = ", ".join(u.mention for u in users[:5])
     try:
-        join_btn = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
-        msg = await message.reply_text(
-            f'<blockquote><emoji id="{_VC_EMOJI_ID}">🎧</emoji> '
-            f"<b>{inviter}</b> ɪɴᴠɪᴛᴇᴅ <b>{invited}</b> ᴛᴏ ᴠᴄ.</blockquote>",
-            reply_markup=join_btn,
+        add_url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
+        add_btn = InlineKeyboardButton(text="➕ ᴀᴅᴅ ᴍᴇ", url=add_url, style=ButtonStyle.PRIMARY)
+        vc_markup = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
+        if vc_markup and getattr(vc_markup, "inline_keyboard", None):
+            markup = InlineKeyboardMarkup([vc_markup.inline_keyboard[0] + [add_btn]])
+        else:
+            markup = InlineKeyboardMarkup([[add_btn]])
+        await message.reply_text(
+            f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🎧</emoji> <b>{inviter}</b> ɪɴᴠɪᴛᴇᴅ <b>{invited}</b> ᴛᴏ ᴠᴄ.</blockquote>",
+            reply_markup=markup,
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
@@ -364,7 +376,7 @@ async def _vc_participant_watcher():
                                     text,
                                     reply_markup=join_btn,
                                 )
-                                asyncio.create_task(_auto_delete(sent, 8))
+                                asyncio.create_task(_auto_delete(sent, 20))
                             except Exception:
                                 pass
 
@@ -386,7 +398,7 @@ async def _vc_participant_watcher():
                                     text,
                                     reply_markup=leave_btn,
                                 )
-                                asyncio.create_task(_auto_delete(sent, 8))
+                                asyncio.create_task(_auto_delete(sent, 20))
                             except Exception:
                                 pass
                 except Exception:
