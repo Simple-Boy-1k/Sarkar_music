@@ -21,8 +21,8 @@ VC_EMOJI_IDS = {
     "add_me": "5116296632203216188",
 }
 
-VC_HEADER_EMOJI_ID = "5134202243486057363"
-VC_LEAVE_EMOJI_ID = "5929509352095354418"
+VC_HEADER_EMOJI_ID = "6325708780797432188"
+VC_LEAVE_EMOJI_ID = "6325697493623378163"
 
 # State tracking: strictly prevents duplicate join/left alerts across raw updates & poller
 _known_participants: dict[int, set[int]] = {}
