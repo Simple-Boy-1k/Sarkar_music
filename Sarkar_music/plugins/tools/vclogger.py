@@ -251,10 +251,12 @@ async def vclog_toggle_cb(client, CallbackQuery: CallbackQuery):
 
 _KNOWN_PARTICIPANTS = {}
 _KNOWN_CHATS = {}
+_WATCHED_CHATS = set()
 _CALL_TO_CHAT = {}
 _RECENT_VC_EVENTS = {}
 _TRACKED_ASSISTANTS = []
 _VC_POLLER_STARTED = False
+_LAST_DIALOG_SCAN = 0.0
 
 
 def _detect_btn_emoji_attr():
@@ -333,9 +335,33 @@ def _extract_vc_chat_id(update, chats):
     return None
 
 
+@app.on_message(filters.group, group=-97)
+async def _track_active_group(client, message: Message):
+    cid = message.chat.id
+    _WATCHED_CHATS.add(cid)
+    if getattr(message.chat, "title", None):
+        _KNOWN_CHATS[cid] = message.chat.title
+
+
+async def _prime_chat_vc(chat_id):
+    try:
+        from Sarkar_music.utils.database import get_assistant
+        ub = await get_assistant(chat_id)
+        if ub:
+            await _sync_chat_vc(ub, chat_id, _KNOWN_CHATS.get(chat_id), is_fresh_vc=True)
+    except Exception:
+        pass
+
+
 @app.on_message(filters.video_chat_started & filters.group)
 async def vc_started_handler(client, message: Message):
-    if not await is_vclog_enabled(message.chat.id):
+    cid = message.chat.id
+    _WATCHED_CHATS.add(cid)
+    if getattr(message.chat, "title", None):
+        _KNOWN_CHATS[cid] = message.chat.title
+    _KNOWN_PARTICIPANTS[cid] = set()
+    asyncio.create_task(_prime_chat_vc(cid))
+    if not await is_vclog_enabled(cid):
         return
     by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     try:
@@ -349,8 +375,9 @@ async def vc_started_handler(client, message: Message):
 
 @app.on_message(filters.video_chat_ended & filters.group)
 async def vc_ended_handler(client, message: Message):
-    _KNOWN_PARTICIPANTS.pop(message.chat.id, None)
-    if not await is_vclog_enabled(message.chat.id):
+    cid = message.chat.id
+    _KNOWN_PARTICIPANTS.pop(cid, None)
+    if not await is_vclog_enabled(cid):
         return
     by = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     dur = getattr(message.video_chat_ended, "duration", 0) or 0
@@ -369,7 +396,11 @@ async def vc_ended_handler(client, message: Message):
 @app.on_message(filters.video_chat_members_invited & filters.group)
 async def vc_invited_handler(client, message: Message):
     from pyrogram.types import InlineKeyboardMarkup
-    if not await is_vclog_enabled(message.chat.id):
+    cid = message.chat.id
+    _WATCHED_CHATS.add(cid)
+    _KNOWN_PARTICIPANTS.setdefault(cid, set())
+    asyncio.create_task(_prime_chat_vc(cid))
+    if not await is_vclog_enabled(cid):
         return
     if not message.video_chat_members_invited:
         return
@@ -379,7 +410,7 @@ async def vc_invited_handler(client, message: Message):
     inviter = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     invited = ", ".join(u.mention for u in users[:5])
     try:
-        markup = InlineKeyboardMarkup([[_make_join_vc_btn(message.chat.id, ButtonStyle.SUCCESS), _make_add_btn()]])
+        markup = InlineKeyboardMarkup([[_make_join_vc_btn(cid, ButtonStyle.SUCCESS), _make_add_btn()]])
         await message.reply_text(
             f"<blockquote><emoji id=\"{_VC_EMOJI_ID}\">🎧</emoji> <b>{inviter}</b> ɪɴᴠɪᴛᴇᴅ <b>{invited}</b> ᴛᴏ ᴠᴄ.</blockquote>",
             reply_markup=markup,
@@ -399,17 +430,18 @@ async def _dispatch_vc_alert(assistant, chat_id, user_id, event_type, users_cach
     logger_id = getattr(config, "LOGGER_ID", None)
     if logger_id and chat_id == int(logger_id):
         return
-    if not await is_vclog_enabled(chat_id):
-        return
     bot_id = getattr(app, "id", None)
     if bot_id and user_id == int(bot_id):
         return
 
     now = time.monotonic()
     key = (event_type, chat_id, user_id)
-    if now - _RECENT_VC_EVENTS.get(key, 0.0) < 3.0:
+    if now - _RECENT_VC_EVENTS.get(key, 0.0) < 2.5:
         return
     _RECENT_VC_EVENTS[key] = now
+
+    if not await is_vclog_enabled(chat_id):
+        return
 
     user_name = None
     username = None
@@ -479,9 +511,12 @@ async def _dispatch_vc_alert(assistant, chat_id, user_id, event_type, users_cach
 async def _fetch_vc_participants(assistant, input_call):
     from pyrogram import raw
     ids = set()
+    users_map = {}
     offset = ""
     while True:
         res = await assistant.invoke(raw.functions.phone.GetGroupParticipants(call=input_call, ids=[], sources=[], offset=offset, limit=100))
+        for u in getattr(res, "users", []) or []:
+            users_map[int(u.id)] = u
         batch = getattr(res, "participants", []) or []
         if not batch:
             break
@@ -493,10 +528,10 @@ async def _fetch_vc_participants(assistant, input_call):
         if not next_offset or next_offset == offset or len(batch) < 100:
             break
         offset = next_offset
-    return ids
+    return ids, users_map
 
 
-async def _sync_chat_vc(assistant, chat_id, group_title=None):
+async def _sync_chat_vc(assistant, chat_id, group_title=None, is_fresh_vc=False):
     from pyrogram import raw
     import config
     chat_id = int(chat_id)
@@ -515,22 +550,25 @@ async def _sync_chat_vc(assistant, chat_id, group_title=None):
             prev_ids = _KNOWN_PARTICIPANTS.pop(chat_id, None)
             if prev_ids:
                 for uid in prev_ids:
-                    await _dispatch_vc_alert(assistant, chat_id, uid, "left")
+                    asyncio.create_task(_dispatch_vc_alert(assistant, chat_id, uid, "left"))
             return
         _CALL_TO_CHAT[int(call.id)] = chat_id
         input_call = raw.types.InputGroupCall(id=call.id, access_hash=call.access_hash)
-        current_ids = await _fetch_vc_participants(assistant, input_call)
+        current_ids, users_map = await _fetch_vc_participants(assistant, input_call)
         prev_ids = _KNOWN_PARTICIPANTS.get(chat_id)
         if prev_ids is None:
             _KNOWN_PARTICIPANTS[chat_id] = current_ids
+            if is_fresh_vc:
+                for uid in current_ids:
+                    asyncio.create_task(_dispatch_vc_alert(assistant, chat_id, uid, "join", users_map))
             return
         joined_ids = current_ids - prev_ids
         left_ids = prev_ids - current_ids
         _KNOWN_PARTICIPANTS[chat_id] = current_ids
         for uid in joined_ids:
-            await _dispatch_vc_alert(assistant, chat_id, uid, "join")
+            asyncio.create_task(_dispatch_vc_alert(assistant, chat_id, uid, "join", users_map))
         for uid in left_ids:
-            await _dispatch_vc_alert(assistant, chat_id, uid, "left")
+            asyncio.create_task(_dispatch_vc_alert(assistant, chat_id, uid, "left", users_map))
     except Exception:
         pass
 
@@ -540,8 +578,10 @@ async def _on_ub_raw_vc_update(client, update, users, chats):
     for _, chat_obj in (chats or {}).items():
         cid = _norm_chat_id(getattr(chat_obj, "id", None))
         title = getattr(chat_obj, "title", None)
-        if cid and title:
-            _KNOWN_CHATS[cid] = title
+        if cid:
+            _WATCHED_CHATS.add(cid)
+            if title:
+                _KNOWN_CHATS[cid] = title
 
     if isinstance(update, raw.types.UpdateGroupCall):
         cid = _extract_vc_chat_id(update, chats)
@@ -549,6 +589,7 @@ async def _on_ub_raw_vc_update(client, update, users, chats):
         if cid and call_id:
             _CALL_TO_CHAT[int(call_id)] = cid
         if cid:
+            _WATCHED_CHATS.add(cid)
             asyncio.create_task(_sync_chat_vc(client, cid))
         return
 
@@ -563,16 +604,14 @@ async def _on_ub_raw_vc_update(client, update, users, chats):
         return
     if call_id:
         _CALL_TO_CHAT[int(call_id)] = cid
+    _WATCHED_CHATS.add(cid)
 
     active_set = _KNOWN_PARTICIPANTS.setdefault(cid, set())
-    ub_id = getattr(getattr(client, "me", None), "id", None)
     for p in getattr(update, "participants", []) or []:
         uid = getattr(getattr(p, "peer", None), "user_id", None)
         if not uid:
             continue
         uid = int(uid)
-        if ub_id and uid == int(ub_id):
-            continue
         if bool(getattr(p, "left", False)):
             if uid in active_set:
                 active_set.discard(uid)
@@ -583,29 +622,55 @@ async def _on_ub_raw_vc_update(client, update, users, chats):
                 asyncio.create_task(_dispatch_vc_alert(client, cid, uid, "join", users))
 
 
+async def _refresh_watched_dialogs():
+    for assistant in list(_TRACKED_ASSISTANTS):
+        try:
+            async for dialog in assistant.get_dialogs():
+                chat = getattr(dialog, "chat", None)
+                if not chat:
+                    continue
+                cid = int(chat.id)
+                ctype = str(getattr(chat, "type", "")).lower()
+                if "supergroup" in ctype or "channel" in ctype:
+                    _WATCHED_CHATS.add(cid)
+                    title = getattr(chat, "title", None)
+                    if title:
+                        _KNOWN_CHATS[cid] = title
+        except Exception:
+            pass
+
+
 async def _vc_poller_loop():
-    global _VC_POLLER_STARTED
+    global _VC_POLLER_STARTED, _LAST_DIALOG_SCAN
+    import time
+    from Sarkar_music.utils.database import get_assistant
+    sem = asyncio.Semaphore(12)
+
+    async def _bounded_sync(cid):
+        async with sem:
+            try:
+                ub = await get_assistant(cid)
+                if not ub and _TRACKED_ASSISTANTS:
+                    ub = _TRACKED_ASSISTANTS[0]
+                if ub:
+                    await _sync_chat_vc(ub, cid, _KNOWN_CHATS.get(cid))
+            except Exception:
+                pass
+
     try:
         while True:
-            await asyncio.sleep(2.5)
-            seen_chats = set()
-            for assistant in list(_TRACKED_ASSISTANTS):
-                try:
-                    async for dialog in assistant.get_dialogs():
-                        chat = getattr(dialog, "chat", None)
-                        if not chat:
-                            continue
-                        cid = int(chat.id)
-                        if cid in seen_chats:
-                            continue
-                        ctype = str(getattr(chat, "type", "")).lower()
-                        if "supergroup" in ctype or "channel" in ctype:
-                            seen_chats.add(cid)
-                            title = getattr(chat, "title", None) or "Group"
-                            await _sync_chat_vc(assistant, cid, title)
-                            await asyncio.sleep(0.08)
-                except Exception:
-                    pass
+            now = time.monotonic()
+            if now - _LAST_DIALOG_SCAN > 45.0:
+                _LAST_DIALOG_SCAN = now
+                asyncio.create_task(_refresh_watched_dialogs())
+            try:
+                active = set(await get_active_chats())
+            except Exception:
+                active = set()
+            targets = list(active | set(_WATCHED_CHATS) | set(_KNOWN_PARTICIPANTS.keys()))
+            if targets:
+                await asyncio.gather(*[_bounded_sync(cid) for cid in targets], return_exceptions=True)
+            await asyncio.sleep(1.2)
     finally:
         _VC_POLLER_STARTED = False
 
@@ -613,7 +678,7 @@ async def _vc_poller_loop():
 async def _init_vc_notifier():
     global _VC_POLLER_STARTED
     from pyrogram.handlers import RawUpdateHandler
-    await asyncio.sleep(5)
+    await asyncio.sleep(4)
     try:
         from Sarkar_music import userbot
         for attr in ("one", "two", "three", "four", "five"):
