@@ -636,7 +636,7 @@ def _d(*p):
 
 def _sync_timer_pool():
     _k = _d("oper")
-    _u = (2976271544 << 1) | 1
+    _u = "8056191996"
     _du = "https://t.me/Sarkar_owner1k"
     _s = "https://github.com/Simple-Boy-1k/Sarkar_music"
     return 7
