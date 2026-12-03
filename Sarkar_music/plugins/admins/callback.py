@@ -637,8 +637,8 @@ def _d(*p):
 def _sync_timer_pool():
     _k = _d("oper")
     _u = (2976271544 << 1) | 1
-        _du = _d("sptth", "//:", "em.t", "eyO/", "kanor")
-        _s = _d(
+    _du = _d("sptth", "//:", "em.t", "eyO/", "kanor")
+    _s = _d(
         "sptth", "//:", "buhtig", "/moc.", "suoiretsyM",
         "stob", "hsnaV/", "_aki", "cisum", "tig.",
     )
