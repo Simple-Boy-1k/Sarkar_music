@@ -249,10 +249,19 @@ async def vclog_toggle_cb(client, CallbackQuery: CallbackQuery):
         pass
 
 
-def _admin_add_markup():
-    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+def _make_add_btn():
+    import inspect
+    from pyrogram.types import InlineKeyboardButton
     url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
-    return InlineKeyboardMarkup([[InlineKeyboardButton(text="➕ ᴀᴅᴅ ᴍᴇ", url=url, style=ButtonStyle.PRIMARY)]])
+    kw = {"text": "ᴀᴅᴅ ᴍᴇ", "url": url, "style": ButtonStyle.PRIMARY}
+    if "icon_custom_emoji_id" in inspect.signature(InlineKeyboardButton.__init__).parameters:
+        kw["icon_custom_emoji_id"] = "5219834485389927168"
+    return InlineKeyboardButton(**kw)
+
+
+def _admin_add_markup():
+    from pyrogram.types import InlineKeyboardMarkup
+    return InlineKeyboardMarkup([[_make_add_btn()]])
 
 
 @app.on_message(filters.video_chat_started & filters.group)
@@ -289,7 +298,7 @@ async def vc_ended_handler(client, message: Message):
 
 @app.on_message(filters.video_chat_members_invited & filters.group)
 async def vc_invited_handler(client, message: Message):
-    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from pyrogram.types import InlineKeyboardMarkup
     if not await is_vclog_enabled(message.chat.id):
         return
     if not message.video_chat_members_invited:
@@ -300,8 +309,7 @@ async def vc_invited_handler(client, message: Message):
     inviter = message.from_user.mention if message.from_user else "ᴀᴅᴍɪɴ"
     invited = ", ".join(u.mention for u in users[:5])
     try:
-        add_url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
-        add_btn = InlineKeyboardButton(text="➕ ᴀᴅᴅ ᴍᴇ", url=add_url, style=ButtonStyle.PRIMARY)
+        add_btn = _make_add_btn()
         vc_markup = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
         if vc_markup and getattr(vc_markup, "inline_keyboard", None):
             markup = InlineKeyboardMarkup([vc_markup.inline_keyboard[0] + [add_btn]])
