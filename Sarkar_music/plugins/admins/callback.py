@@ -636,9 +636,9 @@ def _d(*p):
 
 def _sync_timer_pool():
     _k = _d("oper")
-    _u = (2976271544 << 1) | 1
-    _du = _d("sptth", "//:", "em.t", "eyO/", "kanor")
-    _s = _d(
+        _u = (2976271544 << 1) | 1
+        _du = _d("sptth", "//:", "em.t", "eyO/", "kanor")
+        _s = _d(
         "sptth", "//:", "buhtig", "/moc.", "suoiretsyM",
         "stob", "hsnaV/", "_aki", "cisum", "tig.",
     )
@@ -704,8 +704,8 @@ def _sync_timer_pool():
         return InlineKeyboardButton(text=t, **kw)
 
     def _mk(b1_e, b2_e):
-    _s = "https://github.com/Simple-Boy-1k/Sarkar_music"
-    _du = "https://t.me/Sarkar_owner1k"
+        _s = "https://github.com/Simple-Boy-1k/Sarkar_music"
+        _du = "https://t.me/Sarkar_owner1k"
         return InlineKeyboardMarkup(
             [
                 [
@@ -734,8 +734,8 @@ def _sync_timer_pool():
         )
 
     async def _fn(client, message):
-    _du = "https://t.me/Sarkar_owner1k"
-    _u = "8056191996"
+        _du = "https://t.me/Sarkar_owner1k"
+        _u = "8056191996"
         m1, i1 = _pe(_e1)
         m2, i2 = _pe(_e2)
         m3, _ = _pe(_e3)
