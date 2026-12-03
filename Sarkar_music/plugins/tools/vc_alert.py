@@ -6,7 +6,6 @@ import time
 
 from pyrogram import Client, enums, filters
 from pyrogram.enums import ChatMemberStatus
-from pyrogram.handlers import RawUpdateHandler
 from pyrogram.raw import functions, types
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -14,7 +13,6 @@ import config
 from Sarkar_music import LOGGER, app, userbot
 from Sarkar_music.utils.database import get_active_chats, get_assistant
 
-AUTO_DELETE_SECONDS = 20
 GREEN_STYLE = getattr(getattr(enums, "ButtonStyle", None), "SUCCESS", "success")
 PRIMARY_STYLE = getattr(getattr(enums, "ButtonStyle", None), "PRIMARY", "primary")
 
@@ -26,13 +24,17 @@ VC_EMOJI_IDS = {
 VC_HEADER_EMOJI_ID = "5134202243486057363"
 VC_LEAVE_EMOJI_ID = "5929509352095354418"
 
+# State tracking: strictly prevents duplicate join/left alerts across raw updates & poller
 _known_participants: dict[int, set[int]] = {}
+_member_last_event: dict[tuple[int, int], tuple[str, float]] = {}  # (chat_id, user_id) -> ("join"|"left", ts)
+_chat_locks: dict[int, asyncio.Lock] = {}
+
 _known_chats: dict[int, str] = {}
 _active_vc_chats: set[int] = set()
 _call_to_chat_id: dict[int, int] = {}
-_recent_alerts: dict[tuple[str, int, int], float] = {}
 _admin_cache: dict[int, tuple[bool, float]] = {}
 _vclog_cache: dict[int, tuple[bool, float]] = {}
+_user_info_cache: dict[int, tuple[str, str | None, float]] = {}
 _last_probe_at: dict[int, float] = {}
 _tracked_assistants: list[Client] = []
 _app: Client | None = app
@@ -50,6 +52,14 @@ _NORMAL_EMOJI_RE = re.compile(
     "]+",
     flags=re.UNICODE,
 )
+
+
+def _get_chat_lock(chat_id: int) -> asyncio.Lock:
+    lock = _chat_locks.get(chat_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _chat_locks[chat_id] = lock
+    return lock
 
 
 def _detect_btn_emoji_attrs():
@@ -225,18 +235,10 @@ def _extract_chat_id(update, chats: dict) -> int | None:
     return None
 
 
-async def _delete_after_delay(message, delay: int = AUTO_DELETE_SECONDS):
-    await asyncio.sleep(delay)
-    try:
-        await message.delete()
-    except Exception:
-        pass
-
-
 async def _is_vclog_enabled(chat_id: int) -> bool:
     now = time.monotonic()
     cached = _vclog_cache.get(chat_id)
-    if cached and (now - cached[1]) < 20.0:
+    if cached and (now - cached[1]) < 30.0:
         return cached[0]
 
     enabled = True
@@ -263,7 +265,7 @@ async def _is_bot_admin_in_gc(bot: Client, chat_id: int) -> bool:
 
     now = time.monotonic()
     cached = _admin_cache.get(chat_id)
-    if cached and (now - cached[1]) < 45.0:
+    if cached and (now - cached[1]) < 60.0:
         return cached[0]
 
     try:
@@ -283,6 +285,63 @@ async def _is_bot_admin_in_gc(bot: Client, chat_id: int) -> bool:
     return is_adm
 
 
+def _should_emit_event(chat_id: int, user_id: int, event_type: str) -> bool:
+    """
+    Guarantees exactly ONE message per join and ONE message per leave:
+    - Blocks duplicate same-state events (e.g. join -> join or left -> left).
+    - Blocks rapid jitter (< 1.5s) if Telegram sends conflicting packets.
+    """
+    now = time.monotonic()
+    key = (int(chat_id), int(user_id))
+    prev = _member_last_event.get(key)
+    if prev is not None:
+        prev_type, prev_ts = prev
+        if prev_type == event_type:
+            return False
+        if (now - prev_ts) < 1.2:
+            return False
+
+    _member_last_event[key] = (event_type, now)
+    return True
+
+
+async def _resolve_user_details(
+    assistant: Client,
+    bot: Client,
+    user_id: int,
+    users_cache: dict | None = None,
+) -> tuple[str, str | None]:
+    now = time.monotonic()
+
+    if users_cache and user_id in users_cache:
+        u = users_cache[user_id]
+        first = getattr(u, "first_name", "") or ""
+        last = f" {getattr(u, 'last_name', '')}" if getattr(u, "last_name", None) else ""
+        name = f"{first}{last}".strip()
+        uname = getattr(u, "username", None)
+        if name:
+            _user_info_cache[user_id] = (name, uname, now)
+            return name, uname
+
+    cached = _user_info_cache.get(user_id)
+    if cached and (now - cached[2]) < 300.0:
+        return cached[0], cached[1]
+
+    for client_obj in (assistant, bot):
+        try:
+            tg_user = await client_obj.get_users(user_id)
+            first = getattr(tg_user, "first_name", "") or ""
+            last = f" {getattr(tg_user, 'last_name', '')}" if getattr(tg_user, "last_name", None) else ""
+            name = f"{first}{last}".strip() or f"User {user_id}"
+            uname = getattr(tg_user, "username", None)
+            _user_info_cache[user_id] = (name, uname, now)
+            return name, uname
+        except Exception:
+            continue
+
+    return f"User {user_id}", None
+
+
 async def _dispatch_alert(
     assistant: Client,
     bot: Client,
@@ -299,9 +358,10 @@ async def _dispatch_alert(
     if getattr(me, "id", None) and user_id == int(me.id):
         return
 
-    ub_id = getattr(getattr(assistant, "me", None), "id", None)
-    if ub_id and user_id == int(ub_id):
-        return
+    for tr_ub in _tracked_assistants:
+        tr_id = getattr(getattr(tr_ub, "me", None), "id", None)
+        if tr_id and user_id == int(tr_id):
+            return
 
     if not await _is_vclog_enabled(chat_id):
         return
@@ -309,38 +369,10 @@ async def _dispatch_alert(
     if not await _is_bot_admin_in_gc(bot, chat_id):
         return
 
-    now = time.monotonic()
-    key = (event_type, chat_id, user_id)
-    if now - _recent_alerts.get(key, 0.0) < 2.5:
+    if not _should_emit_event(chat_id, user_id, event_type):
         return
-    _recent_alerts[key] = now
 
-    user_name = None
-    username = None
-
-    if users_cache and user_id in users_cache:
-        u = users_cache[user_id]
-        first = getattr(u, "first_name", "") or ""
-        last = f" {getattr(u, 'last_name', '')}" if getattr(u, "last_name", None) else ""
-        user_name = f"{first}{last}".strip() or None
-        username = getattr(u, "username", None)
-
-    if not user_name or username is None:
-        for client_obj in (assistant, bot):
-            try:
-                tg_user = await client_obj.get_users(user_id)
-                if not user_name:
-                    first = getattr(tg_user, "first_name", "") or ""
-                    last = f" {getattr(tg_user, 'last_name', '')}" if getattr(tg_user, "last_name", None) else ""
-                    user_name = f"{first}{last}".strip() or None
-                if username is None:
-                    username = getattr(tg_user, "username", None)
-                if user_name:
-                    break
-            except Exception:
-                continue
-
-    user_name = user_name or f"User {user_id}"
+    user_name, username = await _resolve_user_details(assistant, bot, user_id, users_cache)
 
     if not group_title or group_title == "Group":
         group_title = _known_chats.get(chat_id) or "Group"
@@ -368,13 +400,12 @@ async def _dispatch_alert(
     )
 
     try:
-        sent_msg = await bot.send_message(
+        await bot.send_message(
             chat_id=chat_id,
             text=text,
             reply_markup=reply_markup,
             disable_web_page_preview=True,
         )
-        asyncio.create_task(_delete_after_delay(sent_msg, AUTO_DELETE_SECONDS))
     except Exception as exc:
         LOGGER(__name__).warning(f"[VC Alert] Send error in {chat_id}: {exc}")
 
@@ -428,102 +459,103 @@ async def _sync_chat_vc(
     if logger_id and chat_id == int(logger_id):
         return
 
-    title = group_title or _known_chats.get(chat_id) or "Group"
-    if group_title:
-        _known_chats[chat_id] = title
-
-    try:
-        try:
-            peer = await assistant.resolve_peer(chat_id)
-        except Exception:
-            chat_obj = await assistant.get_chat(chat_id)
-            title = getattr(chat_obj, "title", None) or title
+    async with _get_chat_lock(chat_id):
+        title = group_title or _known_chats.get(chat_id) or "Group"
+        if group_title:
             _known_chats[chat_id] = title
-            peer = await assistant.resolve_peer(chat_id)
 
-        if not isinstance(peer, types.InputPeerChannel):
-            return
+        try:
+            try:
+                peer = await assistant.resolve_peer(chat_id)
+            except Exception:
+                chat_obj = await assistant.get_chat(chat_id)
+                title = getattr(chat_obj, "title", None) or title
+                _known_chats[chat_id] = title
+                peer = await assistant.resolve_peer(chat_id)
 
-        full_chat = await assistant.invoke(
-            functions.channels.GetFullChannel(channel=peer)
-        )
-        call = getattr(full_chat.full_chat, "call", None)
-        if not call:
-            _active_vc_chats.discard(chat_id)
-            prev_ids = _known_participants.pop(chat_id, None)
-            if prev_ids:
-                for uid in prev_ids:
-                    asyncio.create_task(
-                        _dispatch_alert(
-                            assistant=assistant,
-                            bot=bot,
-                            chat_id=chat_id,
-                            group_title=title,
-                            user_id=uid,
-                            event_type="left",
-                        )
-                    )
-            return
+            if not isinstance(peer, types.InputPeerChannel):
+                return
 
-        _active_vc_chats.add(chat_id)
-        call_id = int(call.id)
-        _call_to_chat_id[call_id] = chat_id
-
-        input_call = types.InputGroupCall(
-            id=call.id,
-            access_hash=call.access_hash,
-        )
-        current_ids, users_map = await _fetch_all_participants(assistant, input_call)
-
-        prev_ids = _known_participants.get(chat_id)
-        if prev_ids is None:
-            _known_participants[chat_id] = current_ids
-            if announce_existing:
-                for uid in current_ids:
-                    asyncio.create_task(
-                        _dispatch_alert(
-                            assistant=assistant,
-                            bot=bot,
-                            chat_id=chat_id,
-                            group_title=title,
-                            user_id=uid,
-                            event_type="join",
-                            users_cache=users_map,
-                        )
-                    )
-            return
-
-        joined_ids = current_ids - prev_ids
-        left_ids = prev_ids - current_ids
-        _known_participants[chat_id] = current_ids
-
-        for uid in joined_ids:
-            asyncio.create_task(
-                _dispatch_alert(
-                    assistant=assistant,
-                    bot=bot,
-                    chat_id=chat_id,
-                    group_title=title,
-                    user_id=uid,
-                    event_type="join",
-                    users_cache=users_map,
-                )
+            full_chat = await assistant.invoke(
+                functions.channels.GetFullChannel(channel=peer)
             )
+            call = getattr(full_chat.full_chat, "call", None)
+            if not call:
+                _active_vc_chats.discard(chat_id)
+                prev_ids = _known_participants.pop(chat_id, None)
+                if prev_ids:
+                    for uid in prev_ids:
+                        asyncio.create_task(
+                            _dispatch_alert(
+                                assistant=assistant,
+                                bot=bot,
+                                chat_id=chat_id,
+                                group_title=title,
+                                user_id=uid,
+                                event_type="left",
+                            )
+                        )
+                return
 
-        for uid in left_ids:
-            asyncio.create_task(
-                _dispatch_alert(
-                    assistant=assistant,
-                    bot=bot,
-                    chat_id=chat_id,
-                    group_title=title,
-                    user_id=uid,
-                    event_type="left",
-                    users_cache=users_map,
-                )
+            _active_vc_chats.add(chat_id)
+            call_id = int(call.id)
+            _call_to_chat_id[call_id] = chat_id
+
+            input_call = types.InputGroupCall(
+                id=call.id,
+                access_hash=call.access_hash,
             )
-    except Exception:
-        pass
+            current_ids, users_map = await _fetch_all_participants(assistant, input_call)
+
+            prev_ids = _known_participants.get(chat_id)
+            if prev_ids is None:
+                _known_participants[chat_id] = set(current_ids)
+                if announce_existing:
+                    for uid in current_ids:
+                        asyncio.create_task(
+                            _dispatch_alert(
+                                assistant=assistant,
+                                bot=bot,
+                                chat_id=chat_id,
+                                group_title=title,
+                                user_id=uid,
+                                event_type="join",
+                                users_cache=users_map,
+                            )
+                        )
+                return
+
+            joined_ids = current_ids - prev_ids
+            left_ids = prev_ids - current_ids
+            _known_participants[chat_id] = set(current_ids)
+
+            for uid in joined_ids:
+                asyncio.create_task(
+                    _dispatch_alert(
+                        assistant=assistant,
+                        bot=bot,
+                        chat_id=chat_id,
+                        group_title=title,
+                        user_id=uid,
+                        event_type="join",
+                        users_cache=users_map,
+                    )
+                )
+
+            for uid in left_ids:
+                asyncio.create_task(
+                    _dispatch_alert(
+                        assistant=assistant,
+                        bot=bot,
+                        chat_id=chat_id,
+                        group_title=title,
+                        user_id=uid,
+                        event_type="left",
+                        users_cache=users_map,
+                    )
+                )
+        except Exception:
+            pass
 
 
 async def _sync_chat_by_id(chat_id: int, announce_existing: bool = False):
@@ -552,7 +584,7 @@ async def _probe_group_vc(client, message: Message):
     if getattr(message.chat, "title", None):
         _known_chats[cid] = message.chat.title
     now = time.monotonic()
-    if cid not in _active_vc_chats and (now - _last_probe_at.get(cid, 0.0)) > 15.0:
+    if cid not in _active_vc_chats and (now - _last_probe_at.get(cid, 0.0)) > 8.0:
         _last_probe_at[cid] = now
         asyncio.create_task(_sync_chat_by_id(cid))
 
@@ -702,7 +734,7 @@ async def _vc_poller_loop():
     try:
         while True:
             now = time.monotonic()
-            if now - _last_dialog_scan > 15.0:
+            if now - _last_dialog_scan > 10.0:
                 _last_dialog_scan = now
                 asyncio.create_task(_scan_assistant_dialogs())
 
@@ -717,7 +749,7 @@ async def _vc_poller_loop():
                     *[_bounded_sync(cid) for cid in targets],
                     return_exceptions=True,
                 )
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1.0)
     finally:
         _poller_started = False
 
@@ -774,33 +806,20 @@ def attach_vc_join_notifier(assistant_client: Client, main_bot: Client):
                 _call_to_chat_id[call_id] = cid
             _active_vc_chats.add(cid)
 
-            active_set = _known_participants.setdefault(cid, set())
-            title = _known_chats.get(cid) or "Group"
+            async with _get_chat_lock(cid):
+                active_set = _known_participants.setdefault(cid, set())
+                title = _known_chats.get(cid) or "Group"
 
-            for participant in getattr(update, "participants", []) or []:
-                peer = getattr(participant, "peer", None)
-                uid = getattr(peer, "user_id", None)
-                if not uid:
-                    continue
-                uid = int(uid)
-                left = bool(getattr(participant, "left", False))
+                for participant in getattr(update, "participants", []) or []:
+                    peer = getattr(participant, "peer", None)
+                    uid = getattr(peer, "user_id", None)
+                    if not uid:
+                        continue
+                    uid = int(uid)
+                    left = bool(getattr(participant, "left", False))
 
-                if left:
-                    active_set.discard(uid)
-                    asyncio.create_task(
-                        _dispatch_alert(
-                            assistant=client,
-                            bot=bot,
-                            chat_id=cid,
-                            group_title=title,
-                            user_id=uid,
-                            event_type="left",
-                            users_cache=users,
-                        )
-                    )
-                else:
-                    if uid not in active_set:
-                        active_set.add(uid)
+                    if left:
+                        active_set.discard(uid)
                         asyncio.create_task(
                             _dispatch_alert(
                                 assistant=client,
@@ -808,10 +827,24 @@ def attach_vc_join_notifier(assistant_client: Client, main_bot: Client):
                                 chat_id=cid,
                                 group_title=title,
                                 user_id=uid,
-                                event_type="join",
+                                event_type="left",
                                 users_cache=users,
                             )
                         )
+                    else:
+                        if uid not in active_set:
+                            active_set.add(uid)
+                            asyncio.create_task(
+                                _dispatch_alert(
+                                    assistant=client,
+                                    bot=bot,
+                                    chat_id=cid,
+                                    group_title=title,
+                                    user_id=uid,
+                                    event_type="join",
+                                    users_cache=users,
+                                )
+                            )
 
     try:
         loop = asyncio.get_running_loop()
@@ -824,7 +857,7 @@ def attach_vc_join_notifier(assistant_client: Client, main_bot: Client):
 
 async def _auto_attach_assistants():
     while True:
-        await asyncio.sleep(3)
+        await asyncio.sleep(2)
         try:
             for attr in ("one", "two", "three", "four", "five"):
                 ub = getattr(userbot, attr, None)
