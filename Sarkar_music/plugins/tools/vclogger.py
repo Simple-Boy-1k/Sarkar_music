@@ -255,7 +255,7 @@ def _make_add_btn():
     url = f"https://t.me/{app.username}?startgroup=true&admin=change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_video_chats+promote_members+manage_chat"
     kw = {"text": "ᴀᴅᴅ ᴍᴇ", "url": url, "style": ButtonStyle.PRIMARY}
     if "icon_custom_emoji_id" in inspect.signature(InlineKeyboardButton.__init__).parameters:
-        kw["icon_custom_emoji_id"] = "5219834485389927168"
+        kw["icon_custom_emoji_id"] = "5116296632203216188"
     return InlineKeyboardButton(**kw)
 
 
