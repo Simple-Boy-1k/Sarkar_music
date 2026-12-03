@@ -442,7 +442,7 @@ async def _ub_vc_raw_handler(client, update, users, chats):
 
 async def _start_vc_tracking():
     from pyrogram import raw
-    from pyrogram.handlers import RawUpdateHandler
+    from pyrogram.handlers import RawUpdateHandler; from Sarkar_music.utils.database import get_assistant
     await asyncio.sleep(5)
     try:
         from Sarkar_music import userbot
