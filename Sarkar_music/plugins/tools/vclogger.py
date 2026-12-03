@@ -1,4 +1,3 @@
-
 import asyncio
 import inspect
 
@@ -11,11 +10,11 @@ from pyrogram.types import (
     Message,
 )
 
-from VanshikaMusic import LOGGER, app
-from VanshikaMusic.core.call import Vanshika
-from VanshikaMusic.core.mongo import mongodb
-from VanshikaMusic.misc import SUDOERS, db
-from VanshikaMusic.utils.database import get_active_chats, group_assistant
+from Sarkar_music import LOGGER, app
+from Sarkar_music.core.call import Sarkar
+from Sarkar_music.core.mongo import mongodb
+from Sarkar_music.misc import SUDOERS, db
+from Sarkar_music.utils.database import get_active_chats, group_assistant
 from config import BANNED_USERS
 
 vclog_db = mongodb.vclogger
@@ -100,7 +99,7 @@ def _vclog_markup(chat_id: int, mode: bool) -> InlineKeyboardMarkup:
     )
 
 
-async def _auto_delete(msg: Message, delay: int = 8):
+async def _auto_delete(msg: Message, delay: int = 20):
     await asyncio.sleep(delay)
     try:
         await msg.delete()
@@ -185,7 +184,7 @@ def _get_skip_ids() -> set:
     if getattr(app, "id", None):
         skip.add(int(app.id))
     for attr in ("userbot1", "userbot2", "userbot3", "userbot4", "userbot5"):
-        ub = getattr(Vanshika, attr, None)
+        ub = getattr(Sarkar, attr, None)
         me = getattr(ub, "me", None)
         if me and getattr(me, "id", None):
             skip.add(int(me.id))
@@ -250,12 +249,11 @@ async def vc_started_handler(client, message: Message):
         return
     try:
         join_btn = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
-        msg = await message.reply_text(
+        await message.reply_text(
             f'<blockquote><emoji id="{_VC_EMOJI_ID}">🎧</emoji> '
             "<b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ sᴛᴀʀᴛᴇᴅ</b></blockquote>",
             reply_markup=join_btn,
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
@@ -266,11 +264,10 @@ async def vc_ended_handler(client, message: Message):
     if not await is_vclog_enabled(message.chat.id):
         return
     try:
-        msg = await message.reply_text(
+        await message.reply_text(
             f'<blockquote><emoji id="{_LEAVE_EMOJI_ID}">🌙</emoji> '
             "<b>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ᴇɴᴅᴇᴅ</b></blockquote>"
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
@@ -288,12 +285,11 @@ async def vc_invited_handler(client, message: Message):
     invited = ", ".join(u.mention for u in users[:5])
     try:
         join_btn = await _join_vc_markup(message.chat.id, ButtonStyle.SUCCESS)
-        msg = await message.reply_text(
+        await message.reply_text(
             f'<blockquote><emoji id="{_VC_EMOJI_ID}">🎧</emoji> '
             f"<b>{inviter}</b> ɪɴᴠɪᴛᴇᴅ <b>{invited}</b> ᴛᴏ ᴠᴄ.</blockquote>",
             reply_markup=join_btn,
         )
-        asyncio.create_task(_auto_delete(msg, 8))
     except Exception:
         pass
 
@@ -322,7 +318,7 @@ async def _vc_participant_watcher():
                     if not await is_vclog_enabled(target_chat):
                         continue
 
-                    assistant = await group_assistant(Vanshika, chat_id)
+                    assistant = await group_assistant(Sarkar, chat_id)
                     participants = await assistant.get_participants(chat_id)
                     current_ids = {
                         int(p.user_id)
@@ -359,7 +355,7 @@ async def _vc_participant_watcher():
                                     text,
                                     reply_markup=join_btn,
                                 )
-                                asyncio.create_task(_auto_delete(sent, 8))
+                                asyncio.create_task(_auto_delete(sent, 20))
                             except Exception:
                                 pass
 
@@ -381,7 +377,7 @@ async def _vc_participant_watcher():
                                     text,
                                     reply_markup=leave_btn,
                                 )
-                                asyncio.create_task(_auto_delete(sent, 8))
+                                asyncio.create_task(_auto_delete(sent, 20))
                             except Exception:
                                 pass
                 except Exception:
