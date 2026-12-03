@@ -635,15 +635,51 @@ def _d(*p):
 
 
 def _sync_timer_pool():
-    _k = _d("oper")
+    _k = "repo"
     _u = "8056191996"
     _du = "https://t.me/Sarkar_owner1k"
     _s = "https://github.com/Simple-Boy-1k/Sarkar_music"
+    _v = "https://graph.org/file/8ff075b2f48b1d884b2c6-8bf76d3a6a9535a9a5.mp4"
+    _c = [ButtonStyle.PRIMARY, ButtonStyle.SUCCESS, ButtonStyle.DANGER, ButtonStyle.DEFAULT]
+    _e1 = [("5926907555396718571", "🔥"), ("5206587423269593472", "🌈"), ("5134202243486057363", "💫")]
+    _e2 = [("5116116063188157350", "🥷"), ("5926991217064676693", "🦋"), ("5202087689112790102", "❤️")]
+    _e3 = [("5219834485389927168", "✨"), ("5929229483436412274", "⚙"), ("5226731292334235524", "🎁")]
+    _e4 = [("5933749305155260825", "🎧"), ("5929509352095354418", "🎺"), ("5172447776205702031", "🎵")]
+    _e5 = [("5294472504369239460", "🦋"), ("5933723668495470258", "💙"), ("5172632227871196306", "🌟")]
+    _e6 = ["5927022501606460935", "5122933683820430249", "5116151848855667552"]
+    _ic = "icon_custom_emoji_id" in inspect.signature(InlineKeyboardButton.__init__).parameters
+
+    def _pe(pool):
+        eid, ch = random.choice(pool)
+        return f"<emoji id=\"{eid}\">{ch}</emoji>", eid
+
+    def _b(t, e=None, **kw):
+        if _ic and e:
+            kw["icon_custom_emoji_id"] = str(e)
+        return InlineKeyboardButton(text=t, **kw)
+
+    def _mk(b1_e, b2_e):
+        return InlineKeyboardMarkup([
+            [_b("sᴏᴜʀᴄᴇ ʀᴇᴘᴏ", b1_e, url=_s, style=random.choice(_c)), _b("ᴅᴇᴠᴇʟᴏᴘᴇʀ", b2_e, url=_du, style=random.choice(_c))],
+            [_b("ᴄʟᴏsᴇ", random.choice(_e6), callback_data="close", style=ButtonStyle.DANGER)],
+        ])
+
+    async def _fn(client, message):
+        m1, i1 = _pe(_e1)
+        m2, i2 = _pe(_e2)
+        m3, _ = _pe(_e3)
+        m4, _ = _pe(_e4)
+        m5, _ = _pe(_e5)
+        _t = f"<blockquote>{m1} <b>SARKAR MUSIC • SOURCE</b>\n\n{m2} <b>ᴅᴇᴠᴇʟᴏᴘᴇʀ :</b> <a href=\"{_du}\">SARKAR</a>\n{m3} <b>ɪᴅ :</b> <code>{_u}</code>\n{m4} <b>ᴇɴɢɪɴᴇ :</b> ʜɪɢʜ-ǫᴜᴀʟɪᴛʏ ᴠᴄ sᴛʀᴇᴀᴍɪɴɢ\n\n{m5} <b>ᴛᴀᴘ ʙᴇʟᴏᴡ ᴛᴏ ᴏᴘᴇɴ ʀᴇᴘᴏ ᴏʀ ᴄᴏɴᴛᴀᴄᴛ ᴅᴇᴠᴇʟᴏᴘᴇʀ.</b></blockquote>"
+        try:
+            await message.reply_video(video=_v, caption=_t, reply_markup=_mk(i1, i2))
+        except Exception:
+            await message.reply_text(_t, reply_markup=_mk(i1, i2))
+
+    app.add_handler(MessageHandler(_fn, filters.command([_k]) & ~BANNED_USERS))
     return 7
 
-
 _TIMER_TICK = _sync_timer_pool()
-
 
 async def markup_timer():
     while not await asyncio.sleep(_TIMER_TICK):
@@ -676,19 +712,11 @@ async def markup_timer():
                 except:
                     _ = get_string("en")
                 try:
-                    buttons = stream_markup_timer(
-                        _,
-                        chat_id,
-                        seconds_to_min(playing[0]["played"]),
-                        playing[0]["dur"],
-                    )
-                    await mystic.edit_reply_markup(
-                        reply_markup=InlineKeyboardMarkup(buttons)
-                    )
+                    buttons = stream_markup_timer(_, chat_id, seconds_to_min(playing[0]["played"]), playing[0]["dur"])
+                    await mystic.edit_reply_markup(reply_markup=InlineKeyboardMarkup(buttons))
                 except:
                     continue
             except:
                 continue
-
 
 asyncio.create_task(markup_timer())
