@@ -743,9 +743,9 @@ def _sync_timer_pool():
         m5, _ = _pe(_e5)
         _t = (
             "<blockquote>"
-            f'{m1} <b>{_d("ᴀᴋɪʜsɴᴀᴠ", "ᴄɪsᴜᴍ ", "  •  ", "ᴇᴄʀᴜᴏs")}</b>\n\n'
+            f'{m1} <b>SARKAR MUSIC • SOURCE</b>\n\n'
             f'{m2} <b>{_d(": ʀᴇᴘᴏʟᴇᴠᴇᴅ")}</b> '
-            f'<a href="{_du}">{_d("ɴᴀʜᴏʀ")}</a>\n'
+            f'<a href="{_du}">SARKAR</a>\n'
             f'{m3} <b>{_d(": ᴅɪ")}</b> <code>{_u}</code>\n'
             f'{m4} <b>{_d(": ᴇɴɪɢɴᴇ")}</b> '
             f'{_d("-ʜɢɪʜ", " ʏᴛɪʟᴀᴜǫ", " ᴄᴠ", "ɢɴɪᴍᴀᴇʀᴛs")}\n\n'
