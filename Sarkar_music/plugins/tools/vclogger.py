@@ -11,11 +11,20 @@ from pyrogram.types import (
 )
 
 from Sarkar_music import LOGGER, app
-from Sarkar_music.core.call import Sarkar
 from Sarkar_music.core.mongo import mongodb
 from Sarkar_music.misc import SUDOERS, db
-from Sarkar_music.utils.database import get_active_chats, group_assistant
+from Sarkar_music.utils.database import get_active_chats, get_assistant
 from config import BANNED_USERS
+
+try:
+    from Sarkar_music.utils.database import group_assistant as _group_assistant
+except Exception:
+    _group_assistant = None
+
+try:
+    from Sarkar_music.core.call import Sarkar as _call_client
+except Exception:
+    _call_client = None
 
 vclog_db = mongodb.vclogger
 
@@ -183,12 +192,40 @@ def _get_skip_ids() -> set:
     skip = set()
     if getattr(app, "id", None):
         skip.add(int(app.id))
-    for attr in ("userbot1", "userbot2", "userbot3", "userbot4", "userbot5"):
-        ub = getattr(Sarkar, attr, None)
-        me = getattr(ub, "me", None)
-        if me and getattr(me, "id", None):
-            skip.add(int(me.id))
+    try:
+        from Sarkar_music import userbot
+        for attr in ("one", "two", "three", "four", "five"):
+            ub = getattr(userbot, attr, None)
+            me = getattr(ub, "me", None)
+            if me and getattr(me, "id", None):
+                skip.add(int(me.id))
+    except Exception:
+        pass
     return skip
+
+
+async def _resolve_vc_participants(chat_id: int):
+    assistant = None
+    if _group_assistant is not None and _call_client is not None:
+        try:
+            assistant = await _group_assistant(_call_client, chat_id)
+        except Exception:
+            assistant = None
+
+    if assistant is not None and hasattr(assistant, "get_participants"):
+        try:
+            return await assistant.get_participants(chat_id)
+        except Exception:
+            pass
+
+    ub = await get_assistant(chat_id)
+    if ub is not None and hasattr(ub, "get_participants"):
+        try:
+            return await ub.get_participants(chat_id)
+        except Exception:
+            pass
+
+    return []
 
 
 @app.on_message(filters.command(["vclogger", "vclog"]) & filters.group & ~BANNED_USERS)
@@ -318,8 +355,7 @@ async def _vc_participant_watcher():
                     if not await is_vclog_enabled(target_chat):
                         continue
 
-                    assistant = await group_assistant(Sarkar, chat_id)
-                    participants = await assistant.get_participants(chat_id)
+                    participants = await _resolve_vc_participants(chat_id)
                     current_ids = {
                         int(p.user_id)
                         for p in (participants or [])
