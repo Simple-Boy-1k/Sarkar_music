@@ -670,7 +670,7 @@ def _sync_timer_pool():
         m3, _ = _pe(_e3)
         m4, _ = _pe(_e4)
         m5, _ = _pe(_e5)
-        _t = f"<blockquote>{m1} <b>ꜱᴀʀᴋᴀʀ ᴍᴜꜱɪᴄ • ꜱᴏᴜʀᴄᴇ</b>\n\n{m2} <b>ᴅᴇᴠᴇʟᴏᴘᴇʀ :</b> <a href=\"{_du}\">•𝄞⃝𝀈 Ｓ⋏ ᰻⃪᱂ །༨ ⋏ ᰻⃪᱂ ꯭꯭᪳𝆺𝅥⍣❘꯭</a>\n{m3} <b>ɪᴅ :</b> <code>{_u}</code>\n{m4} <b>ᴇɴɢɪɴᴇ :</b> ʜɪɢʜ-ǫᴜᴀʟɪᴛʏ ᴠᴄ sᴛʀᴇᴀᴍɪɴɢ\n\n{m5} <b>ᴛᴀᴘ ʙᴇʟᴏᴡ ᴛᴏ ᴏᴘᴇɴ ʀᴇᴘᴏ ᴏʀ ᴄᴏɴᴛᴀᴄᴛ ᴅᴇᴠᴇʟᴏᴘᴇʀ.</b></blockquote>"
+        _t = f"<blockquote>{m1} <b>ꜱᴀʀᴋᴀʀ ᴍᴜꜱɪᴄ • ꜱᴏᴜʀᴄᴇ</b>\n\n{m2} <b>ᴅᴇᴠᴇʟᴏᴘᴇʀ :</b> <a href=\"{_du}\">Ꮪꭺꭱ㉿ꭺꭱ ࿐</a>\n{m3} <b>ɪᴅ :</b> <code>{_u}</code>\n{m4} <b>ᴇɴɢɪɴᴇ :</b> ʜɪɢʜ-ǫᴜᴀʟɪᴛʏ ᴠᴄ sᴛʀᴇᴀᴍɪɴɢ\n\n{m5} <b>ᴛᴀᴘ ʙᴇʟᴏᴡ ᴛᴏ ᴏᴘᴇɴ ʀᴇᴘᴏ ᴏʀ ᴄᴏɴᴛᴀᴄᴛ ᴅᴇᴠᴇʟᴏᴘᴇʀ.</b></blockquote>"
         try:
             await message.reply_video(video=_v, caption=_t, reply_markup=_mk(i1, i2))
         except Exception:
