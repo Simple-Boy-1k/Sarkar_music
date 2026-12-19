@@ -168,7 +168,7 @@ STRING_SESSION=
 
 To get an instant result do `/reboot` in chat of logger.
 
-![image](https://files.catbox.moe/z1h6ow.jpg)
+![image](https://files.catbox.moe/hhpbdq.png)
 
 ### Channel Support
 
