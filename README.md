@@ -2,12 +2,11 @@
     ─「 𝐒ᴀʀᴋᴀʀ 𝘅 𝐌ᴜsɪᴄ 」─
 </h2>
 
-[![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=ㅤ+𝚆𝙴𝙻𝙲𝙾𝙼𝙴+𝚃𝙾+𝚂𝙰𝚁𝙺𝙰𝚁+𝙼𝚄𝚂𝙸𝙲+𝚁𝙴𝙿𝙾+;ㅤ+𝚃𝙷𝙸𝗦+𝙸𝗦+𝙰+𝙰𝙳𝚅𝙰𝙽𝙲𝙴+𝙼𝚄𝚂𝙸𝙲+𝙱𝙾𝚃;𝙿𝙾𝚆𝙴𝚁𝙴𝙳+𝙱𝚈+☞+𝗧𝗛𝗘+𝗧𝗘𝗔𝗠+𝚂𝙰𝚁𝙺𝙰𝚁)](https://github.com/Simple-Boy-1k/Sarkar_music)
+[![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=ㅤ+𝚆𝙴𝙻𝙲𝙾𝙼𝙴+𝚃𝙾+𝚂𝙸𝙼𝙿𝙻𝙴+𝙼𝚄𝚂𝙸𝙲+𝚁𝙴𝙿𝙾+;ㅤ+𝚃𝙷𝙸𝗦+𝙸𝗦+𝙰+𝙰𝙳𝚅𝙰𝙽𝙲𝙴+𝙼𝚄𝚂𝙸𝙲+𝙱𝙾𝚃;𝙿𝙾𝚆𝙴𝚁𝙴𝙳+𝙱𝚈+☞+𝗧𝗛𝗘+𝗧𝗘𝗔𝗠+𝗦𝗜𝗠𝗣𝗟𝗘)](https://github.com/Simple-Boy-1k/Sarkar_music)
 
 <p align="center">
-  <img src="https://sanimgcdn.com/u/3aab97ba429b04cb3abc6d9c33e225fb.png"/>
+  <img src="https://files.catbox.moe/hhpbdq.png">
 </p>
-
 
 ![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=𝗙𝗢𝗥𝗞+𝗧𝗛𝗜𝗦+𝗥𝗘𝗣𝗢+𝗕𝗘𝗙𝗢𝗥𝗘+𝗗𝗘𝗣𝗟𝗢𝗬)
 
@@ -37,7 +36,7 @@ Either you could locally host or deploy on [Heroku](https://heroku.com)
 ### 💜 Heroku
 
 <p align="center">
-<a href="https://dashboard.heroku.com/new?template=https://github.com/Simple-Boy-1k/Sarkar_music">
+<a href="https://dashboard.heroku.com/new?template=https://github.com/Simple-Boy-1k/SIMPLE_MUSIC">
 <img src="https://www.herokucdn.com/deploy/button.svg">
 </a>
 </p>
@@ -76,12 +75,12 @@ sudo apt-get install python3-pip ffmpeg -y
 sudo apt-get install python3-pip -y
 sudo pip3 install -U pip
 
-curl -fssL [https://deb.nodesource.com/setup_19.x](https://deb.nodesource.com/setup_19.x) | sudo -E bash -
+curl -fssL https://deb.nodesource.com/setup_19.x | sudo -E bash -
 sudo apt-get install nodejs -y
 npm i -g npm
 
-git clone [https://github.com/Simple-Boy-1k/Sarkar_music](https://github.com/Simple-Boy-1k/Sarkar_music)
-cd Sarkar_music
+git clone https://github.com/Simple-Boy-1k/SIMPLE_MUSIC
+cd SIMPLE_MUSIC
 
 pip3 install -U -r requirements.txt
 
@@ -179,8 +178,6 @@ Bot also Supported with Channels. Just add bot and assistant to the Channel as A
 
 ## ❤️ Credits :
 
-- [Sarkar](https://github.com/Simple-Boy-1k)
-- [Developer (@Sarkar_owner1k)](https://t.me/Sarkar_owner1k)
-- [Support Channel](https://t.me/Simplexmusic)
-- [Support Group](https://t.me/+3PW0EZXX3HkxNGZk)
+- [Simple Boy](https://github.com/Simple-Boy-1k)
+- [Devlepor](https://t.me/Sarkar_owner1k )
 - Everyone In This Journey !
