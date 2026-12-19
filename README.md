@@ -1,11 +1,11 @@
 <h2 align="center">
-    ─「 𝐒ᴀʀᴋᴀʀ 𝘅 𝐌ᴜsɪᴄ 」─
+    ─「 𝐒ɪᴍᴘʟᴇ 𝘅 𝐌ᴜsɪᴄ 」─
 </h2>
 
-[![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=ㅤ+𝚆𝙴𝙻𝙲𝙾𝙼𝙴+𝚃𝙾+𝚂𝙸𝙼𝙿𝙻𝙴+𝙼𝚄𝚂𝙸𝙲+𝚁𝙴𝙿𝙾+;ㅤ+𝚃𝙷𝙸𝗦+𝙸𝗦+𝙰+𝙰𝙳𝚅𝙰𝙽𝙲𝙴+𝙼𝚄𝚂𝙸𝙲+𝙱𝙾𝚃;𝙿𝙾𝚆𝙴𝚁𝙴𝙳+𝙱𝚈+☞+𝗧𝗛𝗘+𝗧𝗘𝗔𝗠+𝗦𝗜𝗠𝗣𝗟𝗘)](https://github.com/Simple-Boy-1k/Sarkar_music)
+[![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=ㅤ+𝚆𝙴𝙻𝙲𝙾𝙼𝙴+𝚃𝙾+𝚂𝙸𝙼𝙿𝙻𝙴+𝙼𝚄𝚂𝙸𝙲+𝚁𝙴𝙿𝙾+;ㅤ+𝚃𝙷𝙸𝗦+𝙸𝗦+𝙰+𝙰𝙳𝚅𝙰𝙽𝙲𝙴+𝙼𝚄𝚂𝙸𝙲+𝙱𝙾𝚃;𝙿𝙾𝚆𝙴𝚁𝙴𝙳+𝙱𝚈+☞+𝗧𝗛𝗘+𝗧𝗘𝗔𝗠+𝗦𝗜𝗠𝗣𝗟𝗘)](https://github.com/Simple-Boy-1k/SIMPLE_MUSIC)
 
 <p align="center">
-  <img src="https://files.catbox.moe/hhpbdq.png">
+  <img src="https://files.catbox.moe/z1h6ow.jpg">
 </p>
 
 ![Typing SVG](https://readme-typing-svg.herokuapp.com/?lines=𝗙𝗢𝗥𝗞+𝗧𝗛𝗜𝗦+𝗥𝗘𝗣𝗢+𝗕𝗘𝗙𝗢𝗥𝗘+𝗗𝗘𝗣𝗟𝗢𝗬)
@@ -168,7 +168,7 @@ STRING_SESSION=
 
 To get an instant result do `/reboot` in chat of logger.
 
-![image](https://files.catbox.moe/hhpbdq.png)
+![image](https://files.catbox.moe/z1h6ow.jpg)
 
 ### Channel Support
 
@@ -179,5 +179,5 @@ Bot also Supported with Channels. Just add bot and assistant to the Channel as A
 ## ❤️ Credits :
 
 - [Simple Boy](https://github.com/Simple-Boy-1k)
-- [Devlepor](https://t.me/Sarkar_owner1k )
+- [Devlepor](https://t.me/Itz_Ego_1k)
 - Everyone In This Journey !
